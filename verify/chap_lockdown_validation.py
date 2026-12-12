@@ -9,7 +9,9 @@ Dec 2019 - Nov 2021, so the 2020 and 2021 LNY windows can be compared at identic
   B. within-2020 change (peri - pre, = H2) per cell: CNEMC vs CHAP -- national/regional means,
      cross-cell correlation, and attenuation ratio CHAP/CNEMC;
   C. the same DiD (2020 treated, 2021 control; pre_gap=2, two-way clustered) estimated on each
-     source at identical cell-days.
+     source at identical cell-days;
+  D. the main design (2020 treated, 2019 control) on each source at identical cell-days, using
+     the 2015-2021 station history (pipeline/cnemc_history.py; O3 as MDA8 on both sources).
 
 Caveat: CHAP was trained with CNEMC observations, so agreement at monitored cells is an upper
 bound on accuracy, not independent validation. The comparison is still informative about
@@ -44,6 +46,42 @@ def paired_panel(cfg):
     m = m[m.period.isin(["pre", "peri"])]
     reg = pd.read_csv(os.path.join(ROOT, "outputs", "grids", "cell_regions.csv"))
     return m.merge(reg[["grid_id", "region", "study_city"]], on="grid_id", how="left")
+
+
+def control_2019(cfg) -> pd.DataFrame:
+    """D. The main design (2020 treated, 2019 control) on both sources at identical cell-days.
+    Station data: the 2015-2021 CNEMC history (pipeline/cnemc_history.py; station-balanced,
+    O3 as MDA8, so all six pollutants are on the CHAP basis). No meteorological covariates."""
+    anchors = {y: cfg["lny_anchors"][y] for y in (2019, 2020)}
+    cn = pd.read_parquet(os.path.join(ROOT, "outputs", "cnemc", "cnemc_cells.parquet"))
+    cn = attach_windows(cn[["grid_id", "date"] + S.POLLUTANTS], anchors, pre_gap=PRE_GAP)
+    ch = attach_windows(S._chap_all(os.path.join(ROOT, "outputs", "targets")), anchors,
+                        pre_gap=PRE_GAP)
+    keys = ["grid_id", "date", "year", "period", "event_day"]
+    m = cn[keys + S.POLLUTANTS].merge(ch[keys + S.POLLUTANTS], on=keys,
+                                      suffixes=("_cnemc", "_chap"))
+    m = m[m.period.isin(["pre", "peri"])]
+    reg = pd.read_csv(os.path.join(ROOT, "outputs", "grids", "cell_regions.csv"))
+    m = m.merge(reg[["grid_id", "region"]], on="grid_id", how="left")
+    rows = []
+    for region in REGIONS:
+        sub = m if region == "National" else m[m.region == region]
+        for p in S.POLLUTANTS:
+            a, b = f"{p}_cnemc", f"{p}_chap"
+            s = sub.dropna(subset=[a, b])
+            full = s.groupby("grid_id")[["year", "period"]].apply(
+                lambda g: len(set(zip(g.year, g.period)))) == 4
+            s = s[s.grid_id.isin(full[full].index)]
+            if s.grid_id.nunique() < 3:
+                continue
+            row = {"region": region, "pollutant": p, "D_n_cells": s.grid_id.nunique()}
+            for src, col in (("cnemc", a), ("chap", b)):
+                r = DID.estimate_did(s.rename(columns={col: "v"}), "v", treat_year=2020,
+                                     control_year=2019, cluster="twoway")
+                row.update({f"D_DiD_2020v2019_{src}": r["did_abs"], f"D_p_{src}": r["did_p"],
+                            f"D_ci_lo_{src}": r["did_ci_lo"], f"D_ci_hi_{src}": r["did_ci_hi"]})
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def run(cfg):
@@ -91,7 +129,7 @@ def run(cfg):
             if region == "National":   # national daily means for plotting / inspection
                 g = s.groupby(["year", "event_day"])[[a, b]].mean().reset_index()
                 daily.append(g.rename(columns={a: "cnemc", b: "chap"}).assign(pollutant=p))
-    tab = pd.DataFrame(rows)
+    tab = pd.DataFrame(rows).merge(control_2019(cfg), on=["region", "pollutant"], how="left")
     odir = os.path.join(ROOT, "outputs", "verify"); os.makedirs(odir, exist_ok=True)
     tab.to_csv(os.path.join(odir, "chap_lockdown_validation.csv"), index=False)
     pd.concat(daily).to_csv(os.path.join(odir, "chap_lockdown_validation_daily.csv"), index=False)

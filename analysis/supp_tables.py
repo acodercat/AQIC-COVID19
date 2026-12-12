@@ -176,18 +176,23 @@ def s11():
                      num(r.B_change2020_cnemc, d), num(r.B_change2020_chap, d),
                      f"{r.B_attenuation_chap_over_cnemc:.2f}", f"{r.B_r_change_across_cells:.2f}",
                      num(r.C_DiD_2020v2021_cnemc, d) + ("$^*$" if r.C_p_cnemc < 0.05 else ""),
-                     num(r.C_DiD_2020v2021_chap, d) + ("$^*$" if r.C_p_chap < 0.05 else "")])
+                     num(r.C_DiD_2020v2021_chap, d) + ("$^*$" if r.C_p_chap < 0.05 else ""),
+                     "--" if pd.isna(r.D_n_cells) else str(int(r.D_n_cells)),
+                     num(r.D_DiD_2020v2019_cnemc, d) + ("$^*$" if r.D_p_cnemc < 0.05 else ""),
+                     num(r.D_DiD_2020v2019_chap, d) + ("$^*$" if r.D_p_chap < 0.05 else "")])
     cap = ("Evaluation of CHAP against CNEMC station observations at identical grid cell-days during the "
            "lockdown period. Over December 2019 the daily correlations are 0.94 (PM$_{2.5}$), 0.93 (PM$_{10}$), "
            "0.79 (SO$_2$), 0.86 (NO$_2$), 0.80 (O$_3$) and 0.86 (CO). $r$: daily correlation in the 2020 "
            "pre+peri window; $\\Delta$: 2020 peri$-$pre change from each source; ratio: CHAP/CNEMC change; "
-           "$r_\\Delta$: cross-cell correlation of the change; DiD: 2020 vs 2021 holiday-netted DiD on each "
-           "source (two-way clustered, $^*$ $p<0.05$). CNEMC data for 2019 are unavailable, hence 2021 as "
-           "control. CHAP O$_3$ is MDA8 whereas the CNEMC series is a daily mean. CHAP assimilates CNEMC "
-           "observations, so agreement is an upper bound on accuracy.")
-    return "{\\footnotesize\\setlength{\\tabcolsep}{3pt}\n" + longtable(cap, ["Region", "Pollutant", "Cells", "$r$", "$\\Delta$ CNEMC",
-                                         "$\\Delta$ CHAP", "Ratio", "$r_\\Delta$", "DiD CNEMC",
-                                         "DiD CHAP"], rows, "llrrrrrrrr") + "}\n"
+           "$r_\\Delta$: cross-cell correlation of the change; DiD 2021: 2020 vs 2021 holiday-netted DiD on "
+           "each source, using the CNEMC data of the ML-LUR model (December 2019 to November 2021); DiD 2019: "
+           "2020 vs 2019 DiD on each source, using the 2015--2021 station records (Methods) at their grid cells "
+           "(cells 2019), with O$_3$ as MDA8 for both sources. Both DiDs are without meteorological covariates, "
+           "on identical cell-days, two-way clustered; $^*$ $p<0.05$. In columns $r$ to DiD 2021, CHAP O$_3$ is "
+           "MDA8 whereas the CNEMC series is a daily mean. CHAP assimilates CNEMC observations, so agreement is "
+           "an upper bound on accuracy.")
+    return "{\\scriptsize\\setlength{\\tabcolsep}{2.5pt}\n" + longtable(cap, ["Region", "Pollutant", "Cells", "$r$", "\\shortstack{$\\Delta$\\\\CNEMC}", "\\shortstack{$\\Delta$\\\\CHAP}", "Ratio", "$r_\\Delta$", "\\shortstack{DiD 2021\\\\CNEMC}", "\\shortstack{DiD 2021\\\\CHAP}", "\\shortstack{Cells\\\\2019}", "\\shortstack{DiD 2019\\\\CNEMC}", "\\shortstack{DiD 2019\\\\CHAP}"],
+                                        rows, "llrrrrrrrrrrr") + "}\n"
 
 
 def s12():
@@ -283,11 +288,12 @@ def s16():
         if os.path.exists(f):
             parts.append(pd.read_csv(f))
     t = pd.concat(parts, ignore_index=True)
-    t = t[(t.pollutant == "no2") | (t.region == "National")]
+    jpm = (t.source == "station") & (t.region == "Jilin") & (t.pollutant == "pm2_5")
+    t = t[(t.pollutant == "no2") | (t.region == "National") | jpm]
     rows = []
     for src in ("station", "chap"):
         for _, r in sortkey(t[t.source == src]).iterrows():
-            if r.adj != "meteo" and r.pollutant != "no2":
+            if r.adj != "meteo" and r.pollutant != "no2" and r.region == "National":
                 continue
             d = dp(r.pollutant)
             beyond = ((r.pooled_DiD < 0) & (r.pooled_DiD < r.pooled_placebo_min)) | \
@@ -308,7 +314,7 @@ def s16():
            "control year against the other four; beyond: 2020 estimate more extreme than all five placebos "
            "(rank $p=1/6$); pre-trend $p$: the pooled design on the placebo window (LNY$-$42 to $-$22) "
            "versus the pre window. $^*$ $p<0.05$ (two-way clustered by grid cell and date). NO$_2$ for all "
-           "regions; other pollutants nationally, ERA5-adjusted. Units: $\\upmu$g/m$^3$ (CO in mg/m$^3$). "
+           "regions and station PM$_{2.5}$ for Jilin; other pollutants nationally, ERA5-adjusted. Units: $\\upmu$g/m$^3$ (CO in mg/m$^3$). "
            "For CHAP the 2015--2018 data start on 1 January, so the placebo windows of 2016, 2017 and 2019, "
            "which begin in December, are incomplete.")
     st = t[(t.source == "station") & (t.pollutant == "no2") & (t.adj == "meteo")].set_index("region")

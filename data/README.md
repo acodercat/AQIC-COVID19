@@ -45,7 +45,7 @@ Key columns of the significance tables:
 `adj` = `nometeo` / `meteo` marks estimates without / with ERA5 covariates throughout.
 
 ### `validation/`
-- `chap_lockdown_validation.csv` — CHAP vs CNEMC at identical cell-days (Table S11). Columns: `A_*` daily agreement in the 2020 window; `B_*` the 2020 peri − pre change from each source; `C_*` a 2020-vs-2021 DiD on each source.
+- `chap_lockdown_validation.csv` — CHAP vs CNEMC at identical cell-days (Table S11). Columns: `A_*` daily agreement in the 2020 window; `B_*` the 2020 peri − pre change from each source; `C_*` a 2020-vs-2021 DiD on each source; `D_*` a 2020-vs-2019 DiD on each source, with station data from the 2015–2021 history.
 - `sanity_report.txt` — data-integrity checks, including the December 2019 CHAP vs CNEMC correlations.
 
 ### `ml_lur/`
